@@ -48,6 +48,17 @@ def retrieval_metrics(model: Aligner, feats: np.ndarray, sids: np.ndarray,
            "mean_cos_true": float(true_sim.mean()), "mean_cos_all": float(sim.mean())}
     for k in (1, 5, 10):
         out[f"top{k}"] = float((rank <= k).float().mean())
+    gen = torch.Generator().manual_seed(0)          # fixed random candidate pools (true + K-1 distractors)
+    for K in (10, 50, 100):
+        if K > n:
+            continue
+        r = torch.rand(sim.shape, generator=gen)
+        r[torch.arange(len(sim)), true_col] = 2.0
+        idx = r.topk(K, dim=1).indices                       # true column always selected
+        pool = sim.gather(1, idx)
+        rk = (pool > true_sim[:, None]).sum(1) + 1
+        out[f"pool{K}_top1"] = float((rk == 1).float().mean())
+        out[f"pool{K}_chance"] = 1.0 / K
     return out
 
 

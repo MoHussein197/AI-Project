@@ -19,12 +19,13 @@ def main():
     p = build_arg_parser()
     p.set_defaults(split_mode="subject_sentence")
     p.add_argument("--ckpt_dir", default="checkpoints")
-    p.add_argument("--ckpt_name", default="ssl_encoder.pt")
+    p.add_argument("--ckpt_name", default="ssl_v2.pt")
     p.add_argument("--epochs", type=int, default=30)
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--dim", type=int, default=128)
     p.add_argument("--depth", type=int, default=4)
     p.add_argument("--mask_ratio", type=float, default=0.5)
+    p.add_argument("--nce_weight", type=float, default=1.0)
     p.add_argument("--max_batches", type=int, default=0, help="debug: limit batches per epoch")
     a = p.parse_args()
     cfg = config_from_args(a)
@@ -55,6 +56,8 @@ def main():
             x, m = b["eeg"].to(dev), b["mask"].to(dev)
             with torch.set_grad_enabled(train), torch.autocast(dev, enabled=dev == "cuda"):
                 loss = model.ssl_loss(x, m)
+                if a.nce_weight > 0:
+                    loss = loss + a.nce_weight * model.nce_loss(x, m)
             if train:
                 opt.zero_grad(); scaler.scale(loss).backward()
                 scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)

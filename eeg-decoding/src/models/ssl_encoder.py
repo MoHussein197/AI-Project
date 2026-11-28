@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 
 class SSLEncoder(nn.Module):
@@ -19,6 +20,7 @@ class SSLEncoder(nn.Module):
         self.blocks = nn.TransformerEncoder(layer, depth, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(dim)
         self.head = nn.Linear(dim, n_ch * patch)
+        self.proj = nn.Sequential(nn.Linear(dim, dim), nn.GELU(), nn.Linear(dim, 64))   # NCE projection
 
     def _tokens(self, x):
         t = self.embed(x).transpose(1, 2)
@@ -50,3 +52,19 @@ class SSLEncoder(nn.Module):
         target = x.view(B, C, N, self.patch).permute(0, 2, 1, 3).reshape(B, N, C * self.patch)
         err = ((pred.float() - target.float()) ** 2).mean(-1)
         return (err * masked).sum() / masked.sum().clamp(min=1)
+
+    @staticmethod
+    def augment(x, mask):
+        """Random view of the same trial: channel dropout, gain, noise, patch dropout (all label-free)."""
+        B, C, T = x.shape
+        keep = (torch.rand(B, C, 1, device=x.device) > 0.2).to(x.dtype)
+        gain = 0.8 + 0.4 * torch.rand(B, 1, 1, device=x.device)
+        out = x * keep * gain + 0.2 * torch.randn_like(x)
+        return out * mask[:, None, :].to(x.dtype)
+
+    def nce_loss(self, x, mask, temp=0.1):
+        z1 = F.normalize(self.proj(self.encode(self.augment(x, mask), mask)), dim=-1)
+        z2 = F.normalize(self.proj(self.encode(self.augment(x, mask), mask)), dim=-1)
+        logits = z1 @ z2.T / temp
+        y = torch.arange(len(x), device=x.device)
+        return 0.5 * (F.cross_entropy(logits, y) + F.cross_entropy(logits.T, y))
