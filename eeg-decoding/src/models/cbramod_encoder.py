@@ -10,6 +10,7 @@ import torch
 import torch.nn as nn
 
 from src.models.cbramod.cbramod import CBraMod
+from src.quality import channel_quality, quality_weights
 
 
 def load_cbramod(path: str | None = None, device="cpu", pretrained: bool = True) -> CBraMod:
@@ -23,9 +24,9 @@ def load_cbramod(path: str | None = None, device="cpu", pretrained: bool = True)
 
 
 class CBraModFeatures(nn.Module):
-    def __init__(self, model: CBraMod, patch: int = 200):
+    def __init__(self, model: CBraMod, patch: int = 200, quality_weighted: bool = False):
         super().__init__()
-        self.m, self.patch = model, patch
+        self.m, self.patch, self.qw = model, patch, quality_weighted
 
     @torch.no_grad()
     def forward(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -36,7 +37,9 @@ class CBraModFeatures(nn.Module):
         # Scale z-scored EEG to the microvolt-ish range CBraMod was pretrained on (divided by 100 there).
         h = self.m(x.view(B, C, N, self.patch).float() * 0.1)          # (B,C,N,200)
         v = valid[:, None, :, None].to(h.dtype)
-        cnt = (v.sum((1, 2)) * C).clamp(min=1)                         # (B,1)
+        if self.qw:                                                    # quality-aware channel pooling
+            v = v * quality_weights(channel_quality(x, mask))[:, :, None, None].to(h.dtype) * C
+        cnt = v.sum((1, 2)).clamp(min=1e-6)                            # (B,1)
         mean = (h * v).sum((1, 2)) / cnt
         var = (((h - mean[:, None, None, :]) ** 2) * v).sum((1, 2)) / cnt
         return torch.cat([mean, var.sqrt()], dim=-1)

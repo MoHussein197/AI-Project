@@ -30,13 +30,8 @@ def clip_loss(ze, zt, sids, scale):
     return 0.5 * (F.cross_entropy(logits, y) + F.cross_entropy(logits.T, y))
 
 
-@torch.no_grad()
-def retrieval_metrics(model: Aligner, feats: np.ndarray, sids: np.ndarray,
-                      gallery_ids: np.ndarray, gallery_txt: np.ndarray, device) -> Dict[str, float]:
-    """Each EEG trial must pick its sentence out of the gallery of ALL unique sentences of the split."""
-    model.eval()
-    ze, zt = model(torch.from_numpy(feats).to(device), torch.from_numpy(gallery_txt).to(device))
-    sim = (ze @ zt.T).cpu()
+def metrics_from_sim(sim: torch.Tensor, sids: np.ndarray, gallery_ids: np.ndarray) -> Dict[str, float]:
+    """sim (Q,G) cosine scores; each query must pick its sentence out of the gallery."""
     gid = torch.from_numpy(gallery_ids)
     true = torch.from_numpy(sids)
     true_col = (gid[None, :] == true[:, None]).float().argmax(1)
@@ -60,6 +55,15 @@ def retrieval_metrics(model: Aligner, feats: np.ndarray, sids: np.ndarray,
         out[f"pool{K}_top1"] = float((rk == 1).float().mean())
         out[f"pool{K}_chance"] = 1.0 / K
     return out
+
+
+@torch.no_grad()
+def retrieval_metrics(model: Aligner, feats: np.ndarray, sids: np.ndarray,
+                      gallery_ids: np.ndarray, gallery_txt: np.ndarray, device) -> Dict[str, float]:
+    """Each EEG trial must pick its sentence out of the gallery of ALL unique sentences of the split."""
+    model.eval()
+    ze, zt = model(torch.from_numpy(feats).to(device), torch.from_numpy(gallery_txt).to(device))
+    return metrics_from_sim((ze @ zt.T).cpu(), sids, gallery_ids)
 
 
 def train_aligner(Xtr, Str, tr_txt, Xva, Sva, va_gal_ids, va_gal_txt, device, epochs=60, bs=256,

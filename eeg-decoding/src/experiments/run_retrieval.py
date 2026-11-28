@@ -22,14 +22,15 @@ from src.utils.seed import set_seed
 def get_encoder(name, ckpt, dev):
     if name == "bandpower":
         return lambda x, m: bandpower(x, m)
-    if name in ("cbramod", "cbramod_random"):
+    if name in ("cbramod", "cbramod_random", "cbramod_qw"):
         from src.models.cbramod_encoder import CBraModFeatures, load_cbramod
-        return CBraModFeatures(load_cbramod(ckpt, dev, pretrained=name == "cbramod"))
+        return CBraModFeatures(load_cbramod(ckpt, dev, pretrained=name != "cbramod_random"),
+                               quality_weighted=name == "cbramod_qw")
     model = SSLEncoder()
     if name == "ssl":
         s = torch.load(ckpt, map_location=dev)
         a = s["args"]
-        model = SSLEncoder(dim=a["dim"], depth=a["depth"])
+        model = SSLEncoder(dim=a["dim"], depth=a["depth"], patch=a.get("patch", 50))
         model.load_state_dict(s["model"])
     elif name != "ssl_random":
         raise ValueError(name)
@@ -40,7 +41,7 @@ def get_encoder(name, ckpt, dev):
 def main():
     p = build_arg_parser()
     p.set_defaults(split_mode="subject_sentence", num_workers=2, batch_size=64)
-    p.add_argument("--encoder", choices=["bandpower", "ssl", "ssl_random", "cbramod", "cbramod_random"], required=True)
+    p.add_argument("--encoder", choices=["bandpower", "ssl", "ssl_random", "cbramod", "cbramod_random", "cbramod_qw"], required=True)
     p.add_argument("--ckpt", default=None)
     p.add_argument("--out", required=True)
     p.add_argument("--epochs", type=int, default=60)
