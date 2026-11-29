@@ -20,6 +20,24 @@ def _find(root, name):
     return hits[0]
 
 
+def _read(path, sent_col):
+    """CSV reader tolerant to unquoted commas inside the sentence column."""
+    import csv
+    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+        rows = list(csv.reader(f))
+    hdr = rows[0]
+    n = len(hdr)
+    si = hdr.index(sent_col)
+    out = []
+    for r in rows[1:]:
+        if len(r) > n:
+            k = len(r) - n
+            r = r[:si] + [",".join(r[si:si + k + 1])] + r[si + k + 1:]
+        if len(r) == n:
+            out.append(r)
+    return pd.DataFrame(out, columns=hdr).replace("", pd.NA)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zuco1_root", required=True)
@@ -31,18 +49,19 @@ def main():
     known = {int(k) for k in json.load(open(Path(a.feat_dir) / "sentences.json"))}
     out = {}
 
-    s = pd.read_csv(_find(a.zuco1_root, "sentiment_labels_task1.csv"))
-    s = s[pd.to_numeric(s["sentiment_label"], errors="coerce").notna() & s["control"].isna()]
-    out["sentiment"] = {_clean_text(str(t)): int(v) + 1 for t, v in zip(s["sentence"], s["sentiment_label"])}
+    s = _read(_find(a.zuco1_root, "sentiment_labels_task1.csv"), "sentence")
+    s["sentiment_label"] = pd.to_numeric(s["sentiment_label"], errors="coerce")
+    s = s[s["sentiment_label"].notna() & s["control"].isna()]
+    out["sentiment"] = {_clean_text(str(t)): int(float(v)) + 1 for t, v in zip(s["sentence"], s["sentiment_label"])}
 
     rel = {}
-    r2 = pd.read_csv(_find(a.zuco1_root, "relations_labels_task2.csv"))
+    r2 = _read(_find(a.zuco1_root, "relations_labels_task2.csv"), "sentence")
     r2 = r2[r2["control"].isna()]
     for t, v in zip(r2["sentence"], r2["relation_types"]):
         if isinstance(v, str) and "," not in v and ";" not in v:          # single-label only
             rel[_clean_text(str(t))] = v.strip()
-    r3 = pd.read_csv(_find(a.zuco1_root, "relations_labels_task3.csv"))
-    r3 = r3[r3["relation-type"] != "CONTROL"]
+    r3 = _read(_find(a.zuco1_root, "relations_labels_task3.csv"), "sentence")
+    r3 = r3[r3["relation-type"].notna() & (r3["relation-type"] != "CONTROL")]
     for t, v in zip(r3["sentence"], r3["relation-type"]):
         if isinstance(v, str):
             rel.setdefault(_clean_text(str(t)), v.strip())
