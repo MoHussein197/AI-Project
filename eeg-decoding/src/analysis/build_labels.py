@@ -25,7 +25,12 @@ def _read(path, sent_col):
     import csv
     with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
         rows = list(csv.reader(f))
-    hdr = [h.strip().lstrip("\ufeff") for h in rows[0]]
+    clean = lambda h: h.strip().strip('"').lstrip("\ufeff").strip().lower()
+    k0 = next((i for i, r in enumerate(rows[:10]) if sent_col in [clean(h) for h in r]), None)
+    if k0 is None:
+        raise ValueError(f"{path}: no header with '{sent_col}' in first rows: {rows[:3]}")
+    hdr = [clean(h) for h in rows[k0]]
+    rows = rows[k0:]
     n = len(hdr)
     si = hdr.index(sent_col)
     out = []
