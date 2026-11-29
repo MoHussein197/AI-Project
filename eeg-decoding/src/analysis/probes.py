@@ -9,7 +9,7 @@ from sklearn.preprocessing import StandardScaler
 
 def fit_probe(Xtr, ytr, C=0.05):
     sc = StandardScaler().fit(Xtr)
-    clf = LogisticRegression(C=C, max_iter=300, class_weight="balanced")
+    clf = LogisticRegression(C=C, max_iter=2000, class_weight="balanced")
     clf.fit(sc.transform(Xtr), ytr)
     return sc, clf
 
