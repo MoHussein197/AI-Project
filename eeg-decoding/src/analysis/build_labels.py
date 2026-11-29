@@ -24,7 +24,10 @@ def _read(path, sent_col):
     """CSV reader tolerant to unquoted commas inside the sentence column."""
     import csv
     with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
-        rows = list(csv.reader(f))
+        text = f.read()
+    first = text.split("\n", 1)[0]
+    delim = ";" if first.count(";") > first.count(",") else ","
+    rows = list(csv.reader(text.splitlines(), delimiter=delim))
     clean = lambda h: h.strip().strip('"').lstrip("\ufeff").strip().lower()
     k0 = next((i for i, r in enumerate(rows[:10]) if sent_col in [clean(h) for h in r]), None)
     if k0 is None:
