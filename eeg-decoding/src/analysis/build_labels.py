@@ -23,9 +23,9 @@ def _find(root, name):
 def _read(path, sent_col):
     """CSV reader tolerant to unquoted commas inside the sentence column."""
     import csv
-    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
         rows = list(csv.reader(f))
-    hdr = rows[0]
+    hdr = [h.strip().lstrip("\ufeff") for h in rows[0]]
     n = len(hdr)
     si = hdr.index(sent_col)
     out = []
