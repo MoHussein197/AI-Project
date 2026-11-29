@@ -4,6 +4,8 @@ Pipeline, experiments and an honest report. **Headline result: with these encode
 EEG-to-sentence retrieval is at chance under every protocol, and the only decodable signal is a coarse
 reading-task label that is partly explained by non-neural properties of the input.**
 
+Full documentation (problem, method, results, limitations, reproduction): [DOCUMENTATION.md](DOCUMENTATION.md).
+
 Everything below is reproducible from `eeg-decoding/` (code), `eeg-decoding/notebooks/` (Colab runs),
 and `eeg-decoding/results/analysis.json` (all numbers; figures in `results/figs/`).
 
